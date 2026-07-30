@@ -1474,6 +1474,14 @@
       "product": "Blinds",
       "order_type": "Job",
       "line_type": "Additional Labor Services",
+      "taxable": false
+    },
+    {
+      "channel": "THD",
+      "state": "Indiana",
+      "product": "Blinds",
+      "order_type": "Service Order",
+      "line_type": "Product",
       "taxable": true
     },
     {
@@ -1481,16 +1489,8 @@
       "state": "Indiana",
       "product": "Blinds",
       "order_type": "Service Order",
-      "line_type": "Product",
-      "taxable": true
-    },
-    {
-      "channel": "THD",
-      "state": "Indiana",
-      "product": "Blinds",
-      "order_type": "Service Order",
       "line_type": "Installation Labor",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -1538,7 +1538,7 @@
       "product": "Draperies",
       "order_type": "Job",
       "line_type": "Additional Labor Services",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -1554,7 +1554,7 @@
       "product": "Draperies",
       "order_type": "Service Order",
       "line_type": "Installation Labor",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -2146,7 +2146,7 @@
       "product": "Blinds",
       "order_type": "Job",
       "line_type": "Additional Labor Services",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -2162,7 +2162,7 @@
       "product": "Blinds",
       "order_type": "Service Order",
       "line_type": "Installation Labor",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -2178,7 +2178,7 @@
       "product": "Shutters",
       "order_type": "Job",
       "line_type": "Additional Labor Services",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -2194,7 +2194,7 @@
       "product": "Shutters",
       "order_type": "Service Order",
       "line_type": "Installation Labor",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -2210,7 +2210,7 @@
       "product": "Draperies",
       "order_type": "Job",
       "line_type": "Additional Labor Services",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -2226,7 +2226,7 @@
       "product": "Draperies",
       "order_type": "Service Order",
       "line_type": "Installation Labor",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -11856,84 +11856,12 @@
       "order_type": "Job",
       "line_type": "Additional Labor Services",
       "transaction_type": "service_call",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
       "state": "Indiana",
       "product": "Blinds",
-      "order_type": "Service Order",
-      "line_type": "Product",
-      "transaction_type": "service_call",
-      "taxable": true
-    },
-    {
-      "channel": "THD",
-      "state": "Indiana",
-      "product": "Blinds",
-      "order_type": "Service Order",
-      "line_type": "Installation Labor",
-      "transaction_type": "service_call",
-      "taxable": true
-    },
-    {
-      "channel": "THD",
-      "state": "Indiana",
-      "product": "Shutters",
-      "order_type": "Job",
-      "line_type": "Installed Package (product+install)",
-      "transaction_type": "service_call",
-      "taxable": false
-    },
-    {
-      "channel": "THD",
-      "state": "Indiana",
-      "product": "Shutters",
-      "order_type": "Job",
-      "line_type": "Additional Labor Services",
-      "transaction_type": "service_call",
-      "taxable": false
-    },
-    {
-      "channel": "THD",
-      "state": "Indiana",
-      "product": "Shutters",
-      "order_type": "Service Order",
-      "line_type": "Product",
-      "transaction_type": "service_call",
-      "taxable": false
-    },
-    {
-      "channel": "THD",
-      "state": "Indiana",
-      "product": "Shutters",
-      "order_type": "Service Order",
-      "line_type": "Installation Labor",
-      "transaction_type": "service_call",
-      "taxable": false
-    },
-    {
-      "channel": "THD",
-      "state": "Indiana",
-      "product": "Draperies",
-      "order_type": "Job",
-      "line_type": "Installed Package (product+install)",
-      "transaction_type": "service_call",
-      "taxable": true
-    },
-    {
-      "channel": "THD",
-      "state": "Indiana",
-      "product": "Draperies",
-      "order_type": "Job",
-      "line_type": "Additional Labor Services",
-      "transaction_type": "service_call",
-      "taxable": true
-    },
-    {
-      "channel": "THD",
-      "state": "Indiana",
-      "product": "Draperies",
       "order_type": "Service Order",
       "line_type": "Product",
       "transaction_type": "service_call",
@@ -11942,11 +11870,83 @@
     {
       "channel": "THD",
       "state": "Indiana",
+      "product": "Blinds",
+      "order_type": "Service Order",
+      "line_type": "Installation Labor",
+      "transaction_type": "service_call",
+      "taxable": false
+    },
+    {
+      "channel": "THD",
+      "state": "Indiana",
+      "product": "Shutters",
+      "order_type": "Job",
+      "line_type": "Installed Package (product+install)",
+      "transaction_type": "service_call",
+      "taxable": false
+    },
+    {
+      "channel": "THD",
+      "state": "Indiana",
+      "product": "Shutters",
+      "order_type": "Job",
+      "line_type": "Additional Labor Services",
+      "transaction_type": "service_call",
+      "taxable": false
+    },
+    {
+      "channel": "THD",
+      "state": "Indiana",
+      "product": "Shutters",
+      "order_type": "Service Order",
+      "line_type": "Product",
+      "transaction_type": "service_call",
+      "taxable": false
+    },
+    {
+      "channel": "THD",
+      "state": "Indiana",
+      "product": "Shutters",
+      "order_type": "Service Order",
+      "line_type": "Installation Labor",
+      "transaction_type": "service_call",
+      "taxable": false
+    },
+    {
+      "channel": "THD",
+      "state": "Indiana",
+      "product": "Draperies",
+      "order_type": "Job",
+      "line_type": "Installed Package (product+install)",
+      "transaction_type": "service_call",
+      "taxable": true
+    },
+    {
+      "channel": "THD",
+      "state": "Indiana",
+      "product": "Draperies",
+      "order_type": "Job",
+      "line_type": "Additional Labor Services",
+      "transaction_type": "service_call",
+      "taxable": false
+    },
+    {
+      "channel": "THD",
+      "state": "Indiana",
+      "product": "Draperies",
+      "order_type": "Service Order",
+      "line_type": "Product",
+      "transaction_type": "service_call",
+      "taxable": true
+    },
+    {
+      "channel": "THD",
+      "state": "Indiana",
       "product": "Draperies",
       "order_type": "Service Order",
       "line_type": "Installation Labor",
       "transaction_type": "service_call",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -12612,7 +12612,7 @@
       "order_type": "Job",
       "line_type": "Additional Labor Services",
       "transaction_type": "service_call",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -12630,7 +12630,7 @@
       "order_type": "Service Order",
       "line_type": "Installation Labor",
       "transaction_type": "service_call",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -12648,7 +12648,7 @@
       "order_type": "Job",
       "line_type": "Additional Labor Services",
       "transaction_type": "service_call",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -12666,7 +12666,7 @@
       "order_type": "Service Order",
       "line_type": "Installation Labor",
       "transaction_type": "service_call",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -12684,7 +12684,7 @@
       "order_type": "Job",
       "line_type": "Additional Labor Services",
       "transaction_type": "service_call",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
@@ -12702,7 +12702,7 @@
       "order_type": "Service Order",
       "line_type": "Installation Labor",
       "transaction_type": "service_call",
-      "taxable": true
+      "taxable": false
     },
     {
       "channel": "THD",
