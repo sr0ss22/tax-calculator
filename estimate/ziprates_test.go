@@ -51,6 +51,39 @@ CO,80116,DOUGLAS,0.05,0.029,0.01,0,0.011,0
 	if zr := out["78664"]; math.Abs(zr.specialRate-0.01) > 1e-9 {
 		t.Errorf("78664 specialRate = %v, want 0.01", zr.specialRate)
 	}
+	// State: the authoritative ZIP -> state signal, straight from Avalara's own
+	// State column, kept separate from the display-oriented region text.
+	if zr := out["78664"]; zr.state != "TX" {
+		t.Errorf("78664 state = %q, want TX", zr.state)
+	}
+	if zr := out["80116"]; zr.state != "CO" {
+		t.Errorf("80116 state = %q, want CO", zr.state)
+	}
+}
+
+func TestZipState(t *testing.T) {
+	out := map[string]zipRate{}
+	parseAvalaraCSV(strings.NewReader(`State,ZipCode,TaxRegionName,EstimatedCombinedRate
+ID,83223,BEAR LAKE,0.06
+`), out)
+	saved := zipRates
+	zipRates = out
+	defer func() { zipRates = saved }()
+
+	code, name, ok := ZipState("83223")
+	if !ok || code != "ID" || name != "Idaho" {
+		t.Errorf("ZipState(83223) = (%q,%q,%v), want (ID, Idaho, true)", code, name, ok)
+	}
+	// This is the real beta-test case: ZIP 83223 was entered on a Wisconsin
+	// order. ZipState resolves the ZIP to its actual state (Idaho) regardless of
+	// what the form's State field says - the caller compares the two.
+	if code == "WI" {
+		t.Errorf("ZipState(83223) resolved to WI - the whole point is that it must NOT, it's actually Idaho")
+	}
+
+	if _, _, ok := ZipState("00000"); ok {
+		t.Errorf("ZipState(00000) ok = true, want false (not in the table)")
+	}
 }
 
 // TestEmbeddedZipTable confirms the consolidated Avalara table is embedded and

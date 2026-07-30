@@ -133,6 +133,57 @@ func TestEstimate_BoundaryRisk_CityOnly(t *testing.T) {
 	}
 }
 
+// TestEstimate_ZipStateMismatch replicates the real beta-test row that started
+// this feature: ZIP 83223 was entered against a Wisconsin order, but 83223 is
+// actually in Idaho (Bear Lake County) - so Brite computed Wisconsin tax for an
+// Idaho address. This is a data-entry bug on the input, not a rate bug: the
+// engine can't know the customer's real state, but it CAN tell you the ZIP and
+// the selected state disagree.
+func TestEstimate_ZipStateMismatch(t *testing.T) {
+	e := newEstimator(t)
+	got, err := e.Estimate(context.Background(), Request{
+		State: "WI", Zip: "83223", RateOverride: 0.06,
+		Lines: []Line{{Name: "Blinds", Category: "blinds", Amount: 1000}},
+	})
+	if err != nil {
+		t.Fatalf("Estimate() error = %v", err)
+	}
+	if !got.ZipStateMismatch {
+		t.Errorf("ZipStateMismatch = false, want true (83223 is Idaho, not Wisconsin)")
+	}
+	if got.ZipState != "Idaho" {
+		t.Errorf("ZipState = %q, want Idaho", got.ZipState)
+	}
+	found := false
+	for _, w := range got.Warnings {
+		if strings.Contains(w, "Idaho") && strings.Contains(w, "83223") {
+			found = true
+		}
+	}
+	if !found {
+		t.Errorf("expected a ZIP/state mismatch warning naming Idaho and 83223, got %v", got.Warnings)
+	}
+}
+
+// TestEstimate_ZipStateMatch confirms a consistent ZIP/state pair is NOT
+// flagged - the mismatch check must not cry wolf on ordinary correct input.
+func TestEstimate_ZipStateMatch(t *testing.T) {
+	e := newEstimator(t)
+	got, err := e.Estimate(context.Background(), Request{
+		State: "IL", Zip: "60107", RateOverride: 0.1075,
+		Lines: []Line{{Name: "Blinds", Category: "blinds", Amount: 1000}},
+	})
+	if err != nil {
+		t.Fatalf("Estimate() error = %v", err)
+	}
+	if got.ZipStateMismatch {
+		t.Errorf("ZipStateMismatch = true, want false (60107 is Illinois, matches the request)")
+	}
+	if got.ZipState != "Illinois" {
+		t.Errorf("ZipState = %q, want Illinois", got.ZipState)
+	}
+}
+
 func TestEstimate_CanadaOntario(t *testing.T) {
 	e := newEstimator(t)
 	got, err := e.Estimate(context.Background(), Request{

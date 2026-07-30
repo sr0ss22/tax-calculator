@@ -106,6 +106,11 @@
   .ratehero{margin-top:0;margin-bottom:14px;background:linear-gradient(135deg,#eef4ff,#e1ebff);border-color:#c3d4f5}
   .ratenote{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;padding:9px 11px;border-radius:9px;background:var(--amber-bg);border:1px solid var(--amber-bd);color:#7a5200;font-size:12px;line-height:1.45}
   .ratenote svg{width:14px;height:14px;flex:none;margin-top:1px}
+  /* errnote: a data-entry problem (e.g. ZIP/state mismatch) rather than a rate-precision caveat - red, not amber, so it reads as more urgent than .ratenote. */
+  .errnote{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;padding:9px 11px;border-radius:9px;background:var(--red-bg);border:1px solid #f3c6c0;color:var(--red);font-size:12px;line-height:1.45;font-weight:600}
+  .errnote svg{width:14px;height:14px;flex:none;margin-top:1px}
+  .zipStateHint{font-size:11px;color:var(--muted);margin-top:4px}
+  .zipStateHint.mismatch{color:var(--red);font-weight:600}
   .ratehero .bh-label{color:#2b50a8}
   .ratehero .bh-rate{color:#1f3f8a}
   .ratehero .bh-sub{color:#3a4a63}
@@ -222,7 +227,7 @@
       <h2><i data-lucide="map-pin"></i>Location and channel</h2>
       <div class="row">
         <label>State or Province<select id="state" onchange="onStateChange()"></select></label>
-        <label>ZIP (US)<input id="zip" class="zipin" maxlength="10" placeholder="ZIP"></label>
+        <label>ZIP (US)<input id="zip" class="zipin" maxlength="10" placeholder="ZIP"><span class="zipStateHint" id="zipStateHint"></span></label>
         <div class="fldcol"><span class="fldlbl">Channel</span>
           <div class="seg" id="channel">
             <button type="button" class="tog active" data-val="THD" onclick="pickTog(this)"><i data-lucide="house"></i>THD</button>
@@ -322,6 +327,38 @@ function onStateChange(){
   document.getElementById('zip').value='';
   syncZipForState();
   run();
+}
+// ZIP drives State, not the other way around: a ZIP is usually copied straight
+// off paperwork, while a 50+ option dropdown is easy to fat-finger (the bug
+// that started this - a real beta-test order had State=Wisconsin entered
+// against ZIP 83223, which is actually Idaho, so Brite silently computed
+// Wisconsin tax for an Idaho address). Debounced on every ZIP keystroke; a
+// resolved ZIP always overwrites the State dropdown, even if one was already
+// picked, since the ZIP is the more objective signal. A ZIP that doesn't
+// resolve leaves State untouched and clears the hint - fails open, doesn't gate.
+var _zipStateTimer=null;
+function scheduleZipStateSync(){clearTimeout(_zipStateTimer);_zipStateTimer=setTimeout(syncStateFromZip,250);}
+async function syncStateFromZip(){
+  var zipEl=document.getElementById('zip'), hint=document.getElementById('zipStateHint');
+  var digits=(zipEl.value||'').replace(/[^0-9]/g,'');
+  if(digits.length<5){hint.textContent='';hint.className='zipStateHint';return;}
+  try{
+    var r=await fetch('/api/zip-state?zip='+encodeURIComponent(digits.slice(0,5)));
+    if(!r.ok) return;
+    var g=await r.json();
+    if(!g.found||!g.stateName){hint.textContent='';hint.className='zipStateHint';return;}
+    var sel=document.getElementById('state');
+    var prior=sel.value;
+    var changed=selectByValue(sel,g.stateName)&&sel.value!==prior;
+    if(changed){
+      hint.textContent=prior?('ZIP is in '+g.stateName+' — state updated'):('Detected: '+g.stateName);
+      hint.className='zipStateHint'+(prior?' mismatch':'');
+      syncZipForState();
+      run();
+    } else {
+      hint.textContent='';hint.className='zipStateHint';
+    }
+  }catch(e){}
 }
 async function detectLocation(){
   var sel=document.getElementById('state');var located=false;
@@ -496,11 +533,25 @@ function show(d){
       note='<div class="ratenote"><i data-lucide="info"></i><span>This ZIP includes a <b>'+specialPct+'</b> special-district tax. If the address is outside that district, deduct it for <b>'+withoutSpecial+'</b> &mdash; verify the local rate and use Rate override if needed.</span></div>';
     }
   }
-  lineOut.innerHTML=headHero+note+lines+
+  // ZIP/state mismatch: a data-entry problem, not a rate-precision caveat, so it
+  // gets a distinct (red) banner and takes priority over the amber rate note.
+  // The auto-select on the ZIP field (see syncStateFromZip) should normally
+  // prevent this from ever being reachable, but the estimate itself re-checks
+  // independently - defense in depth for API callers or a race on typing.
+  var errNote='';
+  if(d.zipStateMismatch){
+    errNote='<div class="errnote"><i data-lucide="alert-triangle"></i><span>ZIP '+(d.zip||'')+' is in <b>'+d.zipState+'</b>, not '+(d.state||'the selected state')+'. Double-check the ZIP and state before using this estimate.</span></div>';
+  }
+  // Catch-all for any other warning the engine raised (state-average fallback,
+  // provider failure, unmapped lines, etc.) that doesn't have its own banner -
+  // these used to be computed and silently dropped by the UI.
+  var otherWarnings=(d.warnings||[]).filter(function(w){return w.indexOf('resolves to')===-1;});
+  var warnNote=otherWarnings.length?('<div class="notes"><i data-lucide="info"></i><ul>'+otherWarnings.map(function(w){return '<li>'+w+'</li>';}).join('')+'</ul></div>'):'';
+  lineOut.innerHTML=headHero+errNote+note+lines+
     '<div class="totals"><div class="tr"><span>Taxable base</span><span>'+fmt(d.taxableBase)+'</span></div>'+
     breakout+
     '<div class="tr tot"><span>Total tax</span><span>'+fmt(d.totalTax)+'</span></div>'+
-    '<div class="tr grand"><span>Order total</span><b>'+fmt(d.orderTotal)+'</b></div></div>';
+    '<div class="tr grand"><span>Order total</span><b>'+fmt(d.orderTotal)+'</b></div></div>'+warnNote;
   icons();
 }
 // Debounced auto-recalc: every input/toggle change schedules a run; typing
@@ -596,6 +647,7 @@ icons();
 document.addEventListener('input',function(e){
   var t=e.target;
   if(t&&t.matches&&(t.matches('.lamt')||t.id==='rate'||t.id==='zip')) scheduleRun();
+  if(t&&t.id==='zip') scheduleZipStateSync();
 });
 detectLocation();
 </script>
