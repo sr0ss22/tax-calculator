@@ -8,16 +8,19 @@ import (
 
 func TestParseAvalaraCSV(t *testing.T) {
 	// Standard Avalara export header + a couple rows, plus a percent-style row and
-	// a ZIP+4 to exercise normalization and the percent->fraction heuristic.
+	// a ZIP+4 to exercise normalization and the percent->fraction heuristic. 80116
+	// mirrors a real case (Sedalia, CO): a nonzero special-district rate with a
+	// ZERO city rate - the case the boundary-risk flag used to miss entirely.
 	const sample = `State,ZipCode,TaxRegionName,EstimatedCombinedRate,StateRate,EstimatedCountyRate,EstimatedCityRate,EstimatedSpecialRate,RiskLevel
 MD,21562,FROSTBURG,0.06,0.06,0,0,0,1
 TX,78664,ROUND ROCK,0.0825,0.0625,0,0.01,0.01,1
 NY,10001-1234,NEW YORK CITY,8.875%,0.04,0.04,0,0.00375,2
+CO,80116,DOUGLAS,0.05,0.029,0.01,0,0.011,0
 `
 	out := map[string]zipRate{}
 	parseAvalaraCSV(strings.NewReader(sample), out)
 
-	cases := map[string]float64{"21562": 0.06, "78664": 0.0825, "10001": 0.08875}
+	cases := map[string]float64{"21562": 0.06, "78664": 0.0825, "10001": 0.08875, "80116": 0.05}
 	for zip, want := range cases {
 		zr, ok := out[zip]
 		if !ok {
@@ -36,6 +39,17 @@ NY,10001-1234,NEW YORK CITY,8.875%,0.04,0.04,0,0.00375,2
 	}
 	if zr := out["21562"]; zr.cityRate != 0 {
 		t.Errorf("21562 cityRate = %v, want 0", zr.cityRate)
+	}
+	// Special-rate component: 80116 has no city tax but a real special-district
+	// tax, and must be captured so the boundary-risk flag can catch it too.
+	if zr := out["80116"]; math.Abs(zr.specialRate-0.011) > 1e-9 {
+		t.Errorf("80116 specialRate = %v, want 0.011", zr.specialRate)
+	}
+	if zr := out["80116"]; zr.cityRate != 0 {
+		t.Errorf("80116 cityRate = %v, want 0 (this ZIP's boundary risk is special-district, not city)", zr.cityRate)
+	}
+	if zr := out["78664"]; math.Abs(zr.specialRate-0.01) > 1e-9 {
+		t.Errorf("78664 specialRate = %v, want 0.01", zr.specialRate)
 	}
 }
 

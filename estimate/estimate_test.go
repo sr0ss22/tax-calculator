@@ -81,6 +81,58 @@ func TestEstimate_FallsBackToStateAverage(t *testing.T) {
 	}
 }
 
+// TestEstimate_BoundaryRisk_SpecialDistrict covers ZIP 80116 (Sedalia, CO): the
+// ZIP-table rate carries a special-district component with NO city component.
+// Before RateBoundaryRisk considered specialRate, this case produced a flat,
+// unflagged 5% even though part of that rate (a special district) may not
+// apply to every address in the ZIP - the same kind of within-ZIP uncertainty
+// a city tax creates, just from a different column.
+func TestEstimate_BoundaryRisk_SpecialDistrict(t *testing.T) {
+	e := newEstimator(t)
+	got, err := e.Estimate(context.Background(), Request{
+		State: "CO", Zip: "80116",
+		Lines: []Line{{Name: "Blinds", Category: "blinds", Amount: 1000}},
+	})
+	if err != nil {
+		t.Fatalf("Estimate() error = %v", err)
+	}
+	if !approxEq(got.CombinedRate, 0.05) {
+		t.Errorf("CombinedRate = %v, want 0.05 (80116 ZIP-table rate)", got.CombinedRate)
+	}
+	if !got.RateBoundaryRisk {
+		t.Errorf("RateBoundaryRisk = false, want true (80116 carries a special-district component)")
+	}
+	if got.RateCityRate != 0 {
+		t.Errorf("RateCityRate = %v, want 0 (80116's boundary risk is special-district, not city)", got.RateCityRate)
+	}
+	if !approxEq(got.RateSpecialRate, 0.011) {
+		t.Errorf("RateSpecialRate = %v, want 0.011", got.RateSpecialRate)
+	}
+}
+
+// TestEstimate_BoundaryRisk_CityOnly is a real city-tax boundary case with no
+// special-district component (ZIP 05001, Hartford VT): confirms adding
+// RateSpecialRate did not disturb the pre-existing city-only path.
+func TestEstimate_BoundaryRisk_CityOnly(t *testing.T) {
+	e := newEstimator(t)
+	got, err := e.Estimate(context.Background(), Request{
+		State: "VT", Zip: "05001",
+		Lines: []Line{{Name: "Blinds", Category: "blinds", Amount: 1000}},
+	})
+	if err != nil {
+		t.Fatalf("Estimate() error = %v", err)
+	}
+	if !got.RateBoundaryRisk {
+		t.Errorf("RateBoundaryRisk = false, want true (05001 carries a city component)")
+	}
+	if got.RateCityRate <= 0 {
+		t.Errorf("RateCityRate = %v, want > 0", got.RateCityRate)
+	}
+	if got.RateSpecialRate != 0 {
+		t.Errorf("RateSpecialRate = %v, want 0 for this ZIP", got.RateSpecialRate)
+	}
+}
+
 func TestEstimate_CanadaOntario(t *testing.T) {
 	e := newEstimator(t)
 	got, err := e.Estimate(context.Background(), Request{

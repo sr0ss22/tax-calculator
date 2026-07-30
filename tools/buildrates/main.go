@@ -6,9 +6,12 @@
 //	State, ZipCode, TaxRegionName, EstimatedCombinedRate, StateRate,
 //	EstimatedCountyRate, EstimatedCityRate, EstimatedSpecialRate, RiskLevel
 //
-// This tool keeps only ZipCode, EstimatedCombinedRate, and a TaxRegionName
-// (with state) so the embedded file stays small. Run it again whenever you
-// re-download the monthly bundle.
+// This tool keeps ZipCode, EstimatedCombinedRate, a TaxRegionName (with state),
+// EstimatedCityRate, and EstimatedSpecialRate so the embedded file stays small
+// while still carrying both boundary-risk signals (a nonzero city or special
+// rate means part of the combined rate may not apply to every address in the
+// ZIP - see estimate/ziprates.go). Run it again whenever you re-download the
+// monthly bundle.
 //
 // Usage:
 //
@@ -31,9 +34,10 @@ import (
 )
 
 type rate struct {
-	combined string // normalized fraction string, e.g. "0.0600"
-	region   string // "DORCHESTER, MD"
-	cityRate string // EstimatedCityRate as a fraction; >0 flags possible ZIP/city-boundary inaccuracy
+	combined    string // normalized fraction string, e.g. "0.0600"
+	region      string // "DORCHESTER, MD"
+	cityRate    string // EstimatedCityRate as a fraction; >0 flags possible ZIP/city-boundary inaccuracy
+	specialRate string // EstimatedSpecialRate as a fraction; >0 flags a special-district (transit/fire/cultural/etc.) whose boundary may not cover the whole ZIP
 }
 
 func main() {
@@ -136,6 +140,7 @@ func parse(r io.Reader, rates map[string]rate) int {
 	ci := col("estimatedcombinedrate", "combinedrate", "taxrate")
 	ni := col("taxregionname", "region")
 	cityi := col("estimatedcityrate", "cityrate")
+	speciali := col("estimatedspecialrate", "specialrate")
 	if zi < 0 || ci < 0 {
 		return 0
 	}
@@ -178,7 +183,13 @@ func parse(r io.Reader, rates map[string]rate) int {
 				city = strconv.FormatFloat(cf, 'f', -1, 64)
 			}
 		}
-		rates[zip5] = rate{combined: strconv.FormatFloat(frac, 'f', -1, 64), region: region, cityRate: city}
+		special := "0"
+		if speciali >= 0 && speciali < len(rec) {
+			if sf, ok := parseRate(rec[speciali]); ok && sf > 0 {
+				special = strconv.FormatFloat(sf, 'f', -1, 64)
+			}
+		}
+		rates[zip5] = rate{combined: strconv.FormatFloat(frac, 'f', -1, 64), region: region, cityRate: city, specialRate: special}
 	}
 	return rows
 }
@@ -194,7 +205,7 @@ func writeOut(path string, rates map[string]rate) error {
 	defer f.Close()
 	w := csv.NewWriter(f)
 	defer w.Flush()
-	if err := w.Write([]string{"ZipCode", "EstimatedCombinedRate", "TaxRegionName", "EstimatedCityRate"}); err != nil {
+	if err := w.Write([]string{"ZipCode", "EstimatedCombinedRate", "TaxRegionName", "EstimatedCityRate", "EstimatedSpecialRate"}); err != nil {
 		return err
 	}
 	zips := make([]string, 0, len(rates))
@@ -203,7 +214,7 @@ func writeOut(path string, rates map[string]rate) error {
 	}
 	sort.Strings(zips)
 	for _, z := range zips {
-		if err := w.Write([]string{z, rates[z].combined, rates[z].region, rates[z].cityRate}); err != nil {
+		if err := w.Write([]string{z, rates[z].combined, rates[z].region, rates[z].cityRate, rates[z].specialRate}); err != nil {
 			return err
 		}
 	}

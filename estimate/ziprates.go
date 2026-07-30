@@ -25,6 +25,17 @@ type zipRate struct {
 	combined float64 // combined state+local rate as a fraction (0.0825 = 8.25%)
 	region   string  // TaxRegionName, for display/provenance
 	cityRate float64 // city-tax component; >0 means the ZIP may cross a city boundary (rate uncertain)
+	// specialRate is the special-district-tax component (transit, cultural,
+	// tourism, fire, local improvement districts, etc.). Like cityRate, >0 means
+	// part of the combined rate may not apply to every address in the ZIP - these
+	// districts routinely have boundaries that don't align with city limits (for
+	// example a Colorado ZIP with EstimatedCityRate=0 can still carry a special
+	// district that only covers part of the ZIP). Tracked separately from cityRate
+	// because summing the two is not always correct: some special components (for
+	// example Illinois' RTA transit tax) apply uniformly across a whole county
+	// regardless of city limits, so blending them into one "outside the
+	// boundary" figure would be wrong for those cases.
+	specialRate float64
 }
 
 // zipRates is the loaded ZIP -> rate table, built once at startup. Empty when no
@@ -79,6 +90,7 @@ func parseAvalaraCSV(r io.Reader, out map[string]zipRate) {
 	ri := col("estimatedcombinedrate", "combinedrate", "taxrate", "totalsalestaxrate")
 	ni := col("taxregionname", "region", "county", "taxregion")
 	cityi := col("estimatedcityrate", "cityrate")
+	speciali := col("estimatedspecialrate", "specialrate")
 	if zi < 0 || ri < 0 {
 		return
 	}
@@ -111,7 +123,13 @@ func parseAvalaraCSV(r io.Reader, out map[string]zipRate) {
 				city = c
 			}
 		}
-		out[z] = zipRate{combined: rate, region: region, cityRate: city}
+		special := 0.0
+		if speciali >= 0 && speciali < len(rec) {
+			if s, ok := parseRate(rec[speciali]); ok {
+				special = s
+			}
+		}
+		out[z] = zipRate{combined: rate, region: region, cityRate: city, specialRate: special}
 	}
 }
 
