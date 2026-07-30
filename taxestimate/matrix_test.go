@@ -168,6 +168,60 @@ func TestMatrix_Taxable_BJs(t *testing.T) {
 	}
 }
 
+// TestMatrix_Taxable_SeparatelyStatedInstallLaborExempt covers a bug found via
+// RLN-71 beta-test data (Brite Tax Beta Testing spreadsheet): the seed had
+// installation labor marked taxable in states that statutorily exempt
+// separately-stated installation charges, causing Brite to over-collect
+// relative to the dealer/HDSC on live THD orders (confirmed on 3 real orders:
+// 2 Massachusetts, 1 Indiana). Product taxability is unaffected — only the
+// labor line flips.
+//
+// Sources: Mass.gov, "Sales and Use Tax" guide ("Charges for installing
+// tangible personal property are not taxed as long as those charges are
+// separately stated from the charge for the property itself"); Sales Tax
+// Institute, "Indiana Installation and Delivery Charges Clarified"
+// (installation charges not taxable when separately stated, effective
+// 2004-03-18).
+//
+// Scoped to Blinds/Shades, Shutters, and Draperies for both states (Indiana
+// Shutters was already fully exempt before this fix, so no row changes there).
+func TestMatrix_Taxable_SeparatelyStatedInstallLaborExempt(t *testing.T) {
+	m, err := LoadMatrix()
+	if err != nil {
+		t.Fatalf("LoadMatrix() error = %v", err)
+	}
+	cases := []struct {
+		state string
+		cat   Category
+	}{
+		{"Massachusetts", CategoryBlinds},
+		{"Massachusetts", CategoryShutters},
+		{"Massachusetts", CategoryDraperies},
+		{"Indiana", CategoryBlinds},
+		{"Indiana", CategoryDraperies},
+	}
+	for _, c := range cases {
+		// Job: product stays taxable, Additional Labor Services is exempt.
+		if tax, found := m.Taxable(MatrixKey{Channel: ChannelTHD, State: c.state, Category: c.cat, OrderType: OrderTypeJob, LineType: LineTypeInstalledPackage}); !found || !tax {
+			t.Errorf("%s %s Job product = (%v,%v), want (true,true)", c.state, c.cat, tax, found)
+		}
+		if tax, found := m.Taxable(MatrixKey{Channel: ChannelTHD, State: c.state, Category: c.cat, OrderType: OrderTypeJob, LineType: LineTypeAdditionalLabor}); !found || tax {
+			t.Errorf("%s %s Job labor = (%v,%v), want (false,true)", c.state, c.cat, tax, found)
+		}
+		// Service Order: same split, product taxable, installation labor exempt.
+		if tax, found := m.Taxable(MatrixKey{Channel: ChannelTHD, State: c.state, Category: c.cat, OrderType: OrderTypeServiceOrder, LineType: LineTypeProduct}); !found || !tax {
+			t.Errorf("%s %s Service Order product = (%v,%v), want (true,true)", c.state, c.cat, tax, found)
+		}
+		if tax, found := m.Taxable(MatrixKey{Channel: ChannelTHD, State: c.state, Category: c.cat, OrderType: OrderTypeServiceOrder, LineType: LineTypeInstallationLabor}); !found || tax {
+			t.Errorf("%s %s Service Order labor = (%v,%v), want (false,true)", c.state, c.cat, tax, found)
+		}
+	}
+	// Indiana Shutters was already fully exempt (product + labor) before this fix; confirm unchanged.
+	if tax, found := m.Taxable(MatrixKey{Channel: ChannelTHD, State: "Indiana", Category: CategoryShutters, OrderType: OrderTypeJob, LineType: LineTypeInstalledPackage}); !found || tax {
+		t.Errorf("Indiana Shutters Job product = (%v,%v), want (false,true) (unchanged, pre-existing exemption)", tax, found)
+	}
+}
+
 // TestMatrix_Taxable_TransactionType covers the THD service-call overlay: the
 // service-call chart diverges from the new-job base in some states, it is a
 // distinct layer, and a lookup with no service-call-specific row falls back to
