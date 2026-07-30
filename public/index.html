@@ -475,13 +475,26 @@ function show(d){
   var breakout='';
   if(seen.product) breakout+='<div class="tr sub"><span>'+iconHTML('blinds')+'Product tax</span><span>'+fmt(byKind.product)+'</span></div>';
   if(seen.install) breakout+='<div class="tr sub"><span>'+iconHTML('drill')+'Installation tax</span><span>'+fmt(byKind.install)+'</span></div>';
-  // Targeted caution: only when the ZIP-table rate includes a city-level tax,
-  // which can be wrong if the address sits just outside the city limit (e.g. 55430).
+  // Targeted caution: the ZIP-table rate includes a city-level tax and/or a
+  // special-district tax (transit, fire, cultural, tourism, etc.), either of
+  // which can cover only part of a ZIP (e.g. 55430, 80116). City-only or
+  // special-only: a specific "if outside, deduct to X%" figure is safe to show.
+  // Both at once: don't sum them into one deduction — some special components
+  // (e.g. Illinois' RTA transit tax) apply county-wide regardless of city
+  // limits, so subtracting both could suggest a rate that's too low.
   var note='';
   if(d.rateBoundaryRisk){
-    var cityPct=((d.rateCityRate||0)*100).toFixed(3)+'%';
-    var without=(((d.combinedRate||0)-(d.rateCityRate||0))*100).toFixed(3)+'%';
-    note='<div class="ratenote"><i data-lucide="info"></i><span>This ZIP includes a <b>'+cityPct+'</b> city tax. If the address is outside the city limits, deduct it for <b>'+without+'</b> &mdash; verify the local rate and use Rate override if needed.</span></div>';
+    var cityR=d.rateCityRate||0, specialR=d.rateSpecialRate||0;
+    var cityPct=(cityR*100).toFixed(3)+'%', specialPct=(specialR*100).toFixed(3)+'%';
+    if(cityR>0 && specialR>0){
+      note='<div class="ratenote"><i data-lucide="info"></i><span>This ZIP includes a <b>'+cityPct+'</b> city tax and a <b>'+specialPct+'</b> special-district tax. The combined rate may not apply to every address in this ZIP &mdash; verify the local rate and use Rate override if needed.</span></div>';
+    } else if(cityR>0){
+      var withoutCity=(((d.combinedRate||0)-cityR)*100).toFixed(3)+'%';
+      note='<div class="ratenote"><i data-lucide="info"></i><span>This ZIP includes a <b>'+cityPct+'</b> city tax. If the address is outside the city limits, deduct it for <b>'+withoutCity+'</b> &mdash; verify the local rate and use Rate override if needed.</span></div>';
+    } else {
+      var withoutSpecial=(((d.combinedRate||0)-specialR)*100).toFixed(3)+'%';
+      note='<div class="ratenote"><i data-lucide="info"></i><span>This ZIP includes a <b>'+specialPct+'</b> special-district tax. If the address is outside that district, deduct it for <b>'+withoutSpecial+'</b> &mdash; verify the local rate and use Rate override if needed.</span></div>';
+    }
   }
   lineOut.innerHTML=headHero+note+lines+
     '<div class="totals"><div class="tr"><span>Taxable base</span><span>'+fmt(d.taxableBase)+'</span></div>'+

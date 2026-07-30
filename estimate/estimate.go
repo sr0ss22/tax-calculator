@@ -62,20 +62,29 @@ type Result struct {
 	CombinedRate   float64 `json:"combinedRate"`
 	RateEstimated  bool    `json:"rateEstimated"`
 	RateOverridden bool    `json:"rateOverridden"`
-	// RateBoundaryRisk is true when the ZIP-table rate includes a city-level tax,
-	// so a ZIP that straddles the city limit may be over/under-stated — verify.
+	// RateBoundaryRisk is true when the ZIP-table rate includes a city-level tax or
+	// a special-district tax, either of which can cover only part of a ZIP - a ZIP
+	// that straddles the boundary may be over/under-stated — verify.
 	RateBoundaryRisk bool `json:"rateBoundaryRisk"`
 	// RateCityRate is the city-tax component of a ZIP-table rate (fraction), so the
 	// UI can tell the user how much to deduct if the address is outside city limits.
-	RateCityRate float64      `json:"rateCityRate,omitempty"`
-	TaxableBase  float64      `json:"taxableBase"`
-	Retail       float64      `json:"retail"`
-	TotalTax     float64      `json:"totalTax"`
-	OrderTotal   float64      `json:"orderTotal"`
-	Blended      bool         `json:"blended"`
-	BlendedRate  float64      `json:"blendedRate"`
-	Lines        []LineResult `json:"lines"`
-	Warnings     []string     `json:"warnings"`
+	RateCityRate float64 `json:"rateCityRate,omitempty"`
+	// RateSpecialRate is the special-district-tax component of a ZIP-table rate
+	// (fraction) — transit, cultural, tourism, fire, and similar districts whose
+	// boundary frequently does not align with the ZIP or the city. Tracked
+	// separately from RateCityRate: the two are not always safe to add together
+	// (some special components, like Illinois' RTA transit tax, apply uniformly
+	// across a whole county regardless of city limits, so combining them into one
+	// "outside the boundary" figure would be wrong for those cases).
+	RateSpecialRate float64      `json:"rateSpecialRate,omitempty"`
+	TaxableBase     float64      `json:"taxableBase"`
+	Retail          float64      `json:"retail"`
+	TotalTax        float64      `json:"totalTax"`
+	OrderTotal      float64      `json:"orderTotal"`
+	Blended         bool         `json:"blended"`
+	BlendedRate     float64      `json:"blendedRate"`
+	Lines           []LineResult `json:"lines"`
+	Warnings        []string     `json:"warnings"`
 }
 
 // rateLookup is the optional US rate provider (TaxJar). Canada never uses it.
@@ -260,8 +269,9 @@ func (e *Estimator) estimateUS(ctx context.Context, req Request) (Result, error)
 					region = zr.region + " (Avalara monthly ZIP table)"
 				}
 				rate = taxestimate.RateResult{Zip: req.Zip, CombinedRate: zr.combined, Jurisdictions: region}
-				res.RateBoundaryRisk = zr.cityRate > 0
+				res.RateBoundaryRisk = zr.cityRate > 0 || zr.specialRate > 0
 				res.RateCityRate = zr.cityRate
+				res.RateSpecialRate = zr.specialRate
 			}
 		}
 		if rate.CombinedRate == 0 {
@@ -370,8 +380,9 @@ func (e *Estimator) estimateWarranty(ctx context.Context, req Request) (Result, 
 						region = zr.region + " (Avalara monthly ZIP table)"
 					}
 					rate = taxestimate.RateResult{Zip: req.Zip, CombinedRate: zr.combined, Jurisdictions: region}
-					res.RateBoundaryRisk = zr.cityRate > 0
+					res.RateBoundaryRisk = zr.cityRate > 0 || zr.specialRate > 0
 					res.RateCityRate = zr.cityRate
+					res.RateSpecialRate = zr.specialRate
 				}
 			}
 			if rate.CombinedRate == 0 {
