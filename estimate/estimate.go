@@ -76,15 +76,25 @@ type Result struct {
 	// (some special components, like Illinois' RTA transit tax, apply uniformly
 	// across a whole county regardless of city limits, so combining them into one
 	// "outside the boundary" figure would be wrong for those cases).
-	RateSpecialRate float64      `json:"rateSpecialRate,omitempty"`
-	TaxableBase     float64      `json:"taxableBase"`
-	Retail          float64      `json:"retail"`
-	TotalTax        float64      `json:"totalTax"`
-	OrderTotal      float64      `json:"orderTotal"`
-	Blended         bool         `json:"blended"`
-	BlendedRate     float64      `json:"blendedRate"`
-	Lines           []LineResult `json:"lines"`
-	Warnings        []string     `json:"warnings"`
+	RateSpecialRate float64 `json:"rateSpecialRate,omitempty"`
+	// ZipState is the state the ZIP itself actually resolves to (via the same
+	// Avalara table the rate comes from), independent of the State field on the
+	// request. Set whenever the ZIP is recognized, even when it agrees with State.
+	ZipState string `json:"zipState,omitempty"`
+	// ZipStateMismatch is true when ZipState disagrees with the resolved State -
+	// for example ZIP 83223 (Idaho) entered against a Wisconsin quote. This is a
+	// data-entry error on the input, not a rate-accuracy question: the rate that
+	// gets computed is for whichever state was actually selected, so a mismatch
+	// here means the estimate is being run against the wrong jurisdiction.
+	ZipStateMismatch bool         `json:"zipStateMismatch,omitempty"`
+	TaxableBase      float64      `json:"taxableBase"`
+	Retail           float64      `json:"retail"`
+	TotalTax         float64      `json:"totalTax"`
+	OrderTotal       float64      `json:"orderTotal"`
+	Blended          bool         `json:"blended"`
+	BlendedRate      float64      `json:"blendedRate"`
+	Lines            []LineResult `json:"lines"`
+	Warnings         []string     `json:"warnings"`
 }
 
 // rateLookup is the optional US rate provider (TaxJar). Canada never uses it.
@@ -247,6 +257,7 @@ func (e *Estimator) estimateUS(ctx context.Context, req Request) (Result, error)
 	if !stateOK {
 		res.Warnings = append(res.Warnings, "shipping location has no resolvable state; tax not estimated")
 	}
+	checkZipState(&res, state, req.Zip)
 
 	var rate taxestimate.RateResult
 	if req.RateOverride > 0 {
@@ -357,6 +368,7 @@ func (e *Estimator) estimateWarranty(ctx context.Context, req Request) (Result, 
 	if !stateOK {
 		res.Warnings = append(res.Warnings, "shipping location has no resolvable state; tax not estimated")
 	}
+	checkZipState(&res, state, req.Zip)
 
 	// Warranty rate: a manual override wins; else the flat state-only warranty rate
 	// where the chart lists one; else the normal combined rate (TaxJar -> offline
@@ -504,6 +516,25 @@ func ResolveRegion(country, region string) string {
 		}
 	}
 	return r
+}
+
+// checkZipState compares the resolved matrix state against what the ZIP itself
+// resolves to (via the embedded Avalara table - real USPS-derived data, not a
+// guess) and sets res.ZipState / res.ZipStateMismatch accordingly. A ZIP that
+// isn't in the table (invalid, blank, or Canada) is silently skipped - there's
+// nothing authoritative to compare against.
+func checkZipState(res *Result, matrixState, zip string) {
+	_, zipState, ok := ZipState(zip)
+	if !ok || zipState == "" {
+		return
+	}
+	res.ZipState = zipState
+	if !strings.EqualFold(zipState, matrixState) {
+		res.ZipStateMismatch = true
+		res.Warnings = append(res.Warnings, fmt.Sprintf(
+			"ZIP %s resolves to %s, not %s - check the entered state and ZIP before using this estimate",
+			strings.TrimSpace(zip), zipState, matrixState))
+	}
 }
 
 // stateFor resolves a state code or name to the matrix state name.

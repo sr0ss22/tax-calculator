@@ -106,6 +106,11 @@
   .ratehero{margin-top:0;margin-bottom:14px;background:linear-gradient(135deg,#eef4ff,#e1ebff);border-color:#c3d4f5}
   .ratenote{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;padding:9px 11px;border-radius:9px;background:var(--amber-bg);border:1px solid var(--amber-bd);color:#7a5200;font-size:12px;line-height:1.45}
   .ratenote svg{width:14px;height:14px;flex:none;margin-top:1px}
+  /* errnote: a data-entry problem (e.g. ZIP/state mismatch) rather than a rate-precision caveat - red, not amber, so it reads as more urgent than .ratenote. */
+  .errnote{display:flex;gap:8px;align-items:flex-start;margin:0 0 12px;padding:9px 11px;border-radius:9px;background:var(--red-bg);border:1px solid #f3c6c0;color:var(--red);font-size:12px;line-height:1.45;font-weight:600}
+  .errnote svg{width:14px;height:14px;flex:none;margin-top:1px}
+  .zipStateHint{font-size:11px;color:var(--muted);margin-top:4px}
+  .zipStateHint.mismatch{color:var(--red);font-weight:600}
   .ratehero .bh-label{color:#2b50a8}
   .ratehero .bh-rate{color:#1f3f8a}
   .ratehero .bh-sub{color:#3a4a63}
@@ -222,7 +227,7 @@
       <h2><i data-lucide="map-pin"></i>Location and channel</h2>
       <div class="row">
         <label>State or Province<select id="state" onchange="onStateChange()"></select></label>
-        <label>ZIP (US)<input id="zip" class="zipin" maxlength="10" placeholder="ZIP"></label>
+        <label>ZIP (US)<input id="zip" class="zipin" maxlength="10" placeholder="ZIP"><span class="zipStateHint" id="zipStateHint"></span></label>
         <div class="fldcol"><span class="fldlbl">Channel</span>
           <div class="seg" id="channel">
             <button type="button" class="tog active" data-val="THD" onclick="pickTog(this)"><i data-lucide="house"></i>THD</button>
@@ -281,6 +286,26 @@
 <script>
 var US_STATES=['Alabama','Alaska','Arizona','Arkansas','California','Colorado','Connecticut','Delaware','District of Columbia','Florida','Georgia','Hawaii','Idaho','Illinois','Indiana','Iowa','Kansas','Kentucky','Louisiana','Maine','Maryland','Massachusetts','Michigan','Minnesota','Mississippi','Missouri','Montana','Nebraska','Nevada','New Hampshire','New Jersey','New Mexico','New York','North Carolina','North Dakota','Ohio','Oklahoma','Oregon','Pennsylvania','Rhode Island','South Carolina','South Dakota','Tennessee','Texas','Utah','Vermont','Virginia','Washington','West Virginia','Wisconsin','Wyoming'];
 var CA_PROVINCES=['Alberta','British Columbia','Manitoba','New Brunswick','Newfoundland & Labrador','Northwest Territories','Nova Scotia','Nunavut','Ontario','Prince Edward Island','Quebec','Saskatchewan','Yukon Territory'];
+// Official state Department of Revenue rate-lookup pages, for the boundary-risk
+// note (a city or special-district tax may not cover every address in the
+// ZIP, so the note links straight to the source the rep can verify against).
+// Deliberately not exhaustive: only states we've directly verified a real,
+// current .gov URL for. Missing a state just omits the link - no guessed URLs.
+// Flat-rate states (no city/special variation - e.g. CT, IN, MA) never trigger
+// the boundary-risk note in the first place, so they don't need an entry here.
+var STATE_TAX_LOOKUP={
+  'Illinois':'https://tax.illinois.gov/research/taxrates.html',
+  'Texas':'https://comptroller.texas.gov/taxes/sales/',
+  'California':'https://maps.cdtfa.ca.gov/',
+  'New York':'https://www.tax.ny.gov/bus/st/stidx.htm',
+  'Wisconsin':'https://www.revenue.wi.gov/Pages/Apps/strb.aspx',
+  'Arizona':'https://azdor.gov/business/transaction-privilege-tax/tax-rate-table',
+  'Colorado':'https://tax.colorado.gov/SUTS-info',
+  'Minnesota':'https://www.revenue.state.mn.us/sales-tax-rate-calculator',
+  'Michigan':'https://www.michigan.gov/taxes/business-taxes/sales-use-tax',
+  'Missouri':'https://dor.mo.gov/taxation/business/tax-types/sales-use/rate-tables/',
+  'New Mexico':'https://www.tax.newmexico.gov/businesses/gross-receipts-overview/'
+};
 // Product-type categories. Install is no longer a per-line work type: it is driven
 // by the Install toggle (RLN adds a matching install row under each product; Self adds none).
 var CATS=[['blinds','rows-3','Blinds'],['shutters','columns-3','Shutters'],['draperies','curtain','Drapery']];
@@ -323,6 +348,44 @@ function onStateChange(){
   syncZipForState();
   run();
 }
+// ZIP drives State, not the other way around: a ZIP is usually copied straight
+// off paperwork, while a 50+ option dropdown is easy to fat-finger (the bug
+// that started this - a real beta-test order had State=Wisconsin entered
+// against ZIP 83223, which is actually Idaho, so Brite silently computed
+// Wisconsin tax for an Idaho address). A resolved ZIP always overwrites the
+// State dropdown, even if one was already picked, since the ZIP is the more
+// objective signal - regardless of HOW the mismatch happened (typed the ZIP
+// then changed State, pasted both at once, whatever). reconcileStateFromZip is
+// the single authority for this and is called from two places: a fast,
+// dedicated sync on every ZIP keystroke (so the dropdown/hint react
+// immediately), AND from the top of every run() (so no path to an estimate can
+// skip the check - the mismatch banner in the API response becomes reachable
+// only for a direct API caller, never through this UI). A ZIP that doesn't
+// resolve leaves State untouched and clears the hint - fails open, doesn't gate.
+async function reconcileStateFromZip(){
+  var zipEl=document.getElementById('zip'), hint=document.getElementById('zipStateHint');
+  var digits=(zipEl.value||'').replace(/[^0-9]/g,'');
+  if(digits.length<5){hint.textContent='';hint.className='zipStateHint';return false;}
+  try{
+    var r=await fetch('/api/zip-state?zip='+encodeURIComponent(digits.slice(0,5)));
+    if(!r.ok) return false;
+    var g=await r.json();
+    if(!g.found||!g.stateName){hint.textContent='';hint.className='zipStateHint';return false;}
+    var sel=document.getElementById('state');
+    var prior=sel.value;
+    var changed=selectByValue(sel,g.stateName)&&sel.value!==prior;
+    if(changed){
+      hint.textContent=prior?('ZIP is in '+g.stateName+' — state updated'):('Detected: '+g.stateName);
+      hint.className='zipStateHint'+(prior?' mismatch':'');
+      syncZipForState();
+    } else {
+      hint.textContent='';hint.className='zipStateHint';
+    }
+    return changed;
+  }catch(e){return false;}
+}
+var _zipStateTimer=null;
+function scheduleZipStateSync(){clearTimeout(_zipStateTimer);_zipStateTimer=setTimeout(reconcileStateFromZip,150);}
 async function detectLocation(){
   var sel=document.getElementById('state');var located=false;
   try{
@@ -477,30 +540,45 @@ function show(d){
   if(seen.install) breakout+='<div class="tr sub"><span>'+iconHTML('drill')+'Installation tax</span><span>'+fmt(byKind.install)+'</span></div>';
   // Targeted caution: the ZIP-table rate includes a city-level tax and/or a
   // special-district tax (transit, fire, cultural, tourism, etc.), either of
-  // which can cover only part of a ZIP (e.g. 55430, 80116). City-only or
-  // special-only: a specific "if outside, deduct to X%" figure is safe to show.
-  // Both at once: don't sum them into one deduction — some special components
-  // (e.g. Illinois' RTA transit tax) apply county-wide regardless of city
-  // limits, so subtracting both could suggest a rate that's too low.
+  // which can cover only part of a ZIP (e.g. 55430, 80116). Deliberately does
+  // NOT compute an "if outside, deduct to X%" figure anymore: that subtraction
+  // assumes our own table's state+county breakdown is itself exactly right,
+  // and a real case (CO 80116) showed it isn't always - our table's own
+  // components net to 3.9% "without the special district" for a ZIP whose
+  // verified real minimum rate is 4.0%, a mismatch between Avalara's own bulk
+  // export and their live per-city tool, not something we can compute our way
+  // out of. A confident-looking wrong number is worse than an honest "verify
+  // this" - so every case below just names what's present and points to the
+  // state's own source instead of asserting a specific alternate rate.
   var note='';
   if(d.rateBoundaryRisk){
     var cityR=d.rateCityRate||0, specialR=d.rateSpecialRate||0;
     var cityPct=(cityR*100).toFixed(3)+'%', specialPct=(specialR*100).toFixed(3)+'%';
-    if(cityR>0 && specialR>0){
-      note='<div class="ratenote"><i data-lucide="info"></i><span>This ZIP includes a <b>'+cityPct+'</b> city tax and a <b>'+specialPct+'</b> special-district tax. The combined rate may not apply to every address in this ZIP &mdash; verify the local rate and use Rate override if needed.</span></div>';
-    } else if(cityR>0){
-      var withoutCity=(((d.combinedRate||0)-cityR)*100).toFixed(3)+'%';
-      note='<div class="ratenote"><i data-lucide="info"></i><span>This ZIP includes a <b>'+cityPct+'</b> city tax. If the address is outside the city limits, deduct it for <b>'+withoutCity+'</b> &mdash; verify the local rate and use Rate override if needed.</span></div>';
-    } else {
-      var withoutSpecial=(((d.combinedRate||0)-specialR)*100).toFixed(3)+'%';
-      note='<div class="ratenote"><i data-lucide="info"></i><span>This ZIP includes a <b>'+specialPct+'</b> special-district tax. If the address is outside that district, deduct it for <b>'+withoutSpecial+'</b> &mdash; verify the local rate and use Rate override if needed.</span></div>';
-    }
+    var lookupUrl=STATE_TAX_LOOKUP[d.state];
+    var lookupLink=lookupUrl?(' <a href="'+lookupUrl+'" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;white-space:nowrap">Look up on the '+d.state+' Department of Revenue&nbsp;&#8599;</a>'):'';
+    var what=(cityR>0 && specialR>0)?('a <b>'+cityPct+'</b> city tax and a <b>'+specialPct+'</b> special-district tax')
+      :(cityR>0?('a <b>'+cityPct+'</b> city tax'):('a <b>'+specialPct+'</b> special-district tax'));
+    note='<div class="ratenote"><i data-lucide="info"></i><span>This ZIP includes '+what+', which may not apply to every address in this ZIP &mdash; this is an estimate, not a verified local rate. Confirm the exact rate before quoting and use Rate override if it differs.'+lookupLink+'</span></div>';
   }
-  lineOut.innerHTML=headHero+note+lines+
+  // ZIP/state mismatch: a data-entry problem, not a rate-precision caveat, so it
+  // gets a distinct (red) banner and takes priority over the amber rate note.
+  // The auto-select on the ZIP field (see syncStateFromZip) should normally
+  // prevent this from ever being reachable, but the estimate itself re-checks
+  // independently - defense in depth for API callers or a race on typing.
+  var errNote='';
+  if(d.zipStateMismatch){
+    errNote='<div class="errnote"><i data-lucide="alert-triangle"></i><span>ZIP '+(d.zip||'')+' is in <b>'+d.zipState+'</b>, not '+(d.state||'the selected state')+'. Double-check the ZIP and state before using this estimate.</span></div>';
+  }
+  // Catch-all for any other warning the engine raised (state-average fallback,
+  // provider failure, unmapped lines, etc.) that doesn't have its own banner -
+  // these used to be computed and silently dropped by the UI.
+  var otherWarnings=(d.warnings||[]).filter(function(w){return w.indexOf('resolves to')===-1;});
+  var warnNote=otherWarnings.length?('<div class="notes"><i data-lucide="info"></i><ul>'+otherWarnings.map(function(w){return '<li>'+w+'</li>';}).join('')+'</ul></div>'):'';
+  lineOut.innerHTML=headHero+errNote+note+lines+
     '<div class="totals"><div class="tr"><span>Taxable base</span><span>'+fmt(d.taxableBase)+'</span></div>'+
     breakout+
     '<div class="tr tot"><span>Total tax</span><span>'+fmt(d.totalTax)+'</span></div>'+
-    '<div class="tr grand"><span>Order total</span><b>'+fmt(d.orderTotal)+'</b></div></div>';
+    '<div class="tr grand"><span>Order total</span><b>'+fmt(d.orderTotal)+'</b></div></div>'+warnNote;
   icons();
 }
 // Debounced auto-recalc: every input/toggle change schedules a run; typing
@@ -516,6 +594,11 @@ function showPrompt(msg){
 }
 async function run(){
   clearTimeout(_runTimer);
+  // Authoritative correction, every time: whatever triggered this run (an
+  // amount, the channel, a manually-changed state, anything), a resolvable ZIP
+  // always wins the state before an estimate is computed - see
+  // reconcileStateFromZip for why this can't just live on the ZIP field alone.
+  await reconcileStateFromZip();
   if(!document.getElementById('state').value){
     showPrompt('Pick a state or province to estimate.');
     return;
@@ -596,6 +679,7 @@ icons();
 document.addEventListener('input',function(e){
   var t=e.target;
   if(t&&t.matches&&(t.matches('.lamt')||t.id==='rate'||t.id==='zip')) scheduleRun();
+  if(t&&t.id==='zip') scheduleZipStateSync();
 });
 detectLocation();
 </script>

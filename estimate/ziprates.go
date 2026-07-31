@@ -36,6 +36,12 @@ type zipRate struct {
 	// regardless of city limits, so blending them into one "outside the
 	// boundary" figure would be wrong for those cases.
 	specialRate float64
+	// state is the USPS two-letter code for the ZIP, straight from Avalara's own
+	// State column (not parsed out of the display-oriented region text). It's the
+	// authoritative "what state is this ZIP actually in" signal used to catch a
+	// mismatched State/ZIP pair entered on a quote (for example a real ZIP
+	// combined with the wrong state selected in the form).
+	state string
 }
 
 // zipRates is the loaded ZIP -> rate table, built once at startup. Empty when no
@@ -91,6 +97,7 @@ func parseAvalaraCSV(r io.Reader, out map[string]zipRate) {
 	ni := col("taxregionname", "region", "county", "taxregion")
 	cityi := col("estimatedcityrate", "cityrate")
 	speciali := col("estimatedspecialrate", "specialrate")
+	si := col("state")
 	if zi < 0 || ri < 0 {
 		return
 	}
@@ -129,7 +136,11 @@ func parseAvalaraCSV(r io.Reader, out map[string]zipRate) {
 				special = s
 			}
 		}
-		out[z] = zipRate{combined: rate, region: region, cityRate: city, specialRate: special}
+		state := ""
+		if si >= 0 && si < len(rec) {
+			state = strings.ToUpper(strings.TrimSpace(rec[si]))
+		}
+		out[z] = zipRate{combined: rate, region: region, cityRate: city, specialRate: special, state: state}
 	}
 }
 
@@ -171,4 +182,23 @@ func zipRateFor(rawZip string) (zipRate, bool) {
 	}
 	zr, ok := zipRates[z]
 	return zr, ok
+}
+
+// ZipState resolves a raw US ZIP to the state it's actually in, using the same
+// Avalara table the rate lookup uses (real USPS-derived data covering all
+// 40,000+ US ZIPs - the same source, so "the ZIP resolves to a different state
+// than the one on the form" is an authoritative signal, not a guess). code is
+// the USPS two-letter code ("IL"); name is the full state name the rest of the
+// calculator uses ("Illinois"). ok is false when the ZIP is not in the table
+// (invalid ZIP, or no Avalara CSV embedded) or carries no State value.
+func ZipState(rawZip string) (code, name string, ok bool) {
+	zr, found := zipRateFor(rawZip)
+	if !found || zr.state == "" {
+		return "", "", false
+	}
+	full, known := stateByCode[zr.state]
+	if !known {
+		return zr.state, "", false
+	}
+	return zr.state, full, true
 }
